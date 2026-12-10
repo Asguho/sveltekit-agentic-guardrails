@@ -1,0 +1,80 @@
+import { format, messages } from "./messages.ts";
+
+const KEBAB = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+const PASCAL_COMPONENT = /^[A-Z][a-zA-Z0-9]*\.svelte$/u;
+const ROUTE_PARAM =
+  /^(?:\[\[[a-zA-Z_]\w*(?:=[a-z]\w*)?\]\]|\[(?:\.\.\.)?[a-zA-Z_]\w*(?:=[a-z]\w*)?\])$/u;
+const ROUTE_GROUP = /^\([a-z0-9]+(?:-[a-z0-9]+)*\)$/u;
+const ROUTE_FILE =
+  /^\+(?:(?:page|layout|error)(?:@[^.]*)?\.svelte|(?:page|layout)(?:\.server)?\.(?:ts|js)|server\.(?:ts|js))$/u;
+const PARAM_MATCHER = /^[a-z][a-z0-9_]*\.(?:ts|js)$/u;
+const MODULE_PARTS =
+  /^(?<stem>.*?)(?<suffix>(?:\.adapter\.svelte|\.svelte|\.remote|\.server|\.client|\.d)?(?:\.test|\.spec)?)\.(?<extension>ts|js)$/u;
+
+const toKebab = (name: string): string =>
+  name
+    .replaceAll(/(?<lower>[a-z0-9])(?<upper>[A-Z])/gu, "$<lower>-$<upper>")
+    .replaceAll(/[^a-zA-Z0-9]+/gu, "-")
+    .replaceAll(/^-|-$/gu, "")
+    .toLowerCase();
+
+const toPascal = (name: string): string =>
+  toKebab(name)
+    .split("-")
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join("");
+
+const isValidDirectory = (name: string, inRoutes: boolean): boolean =>
+  KEBAB.test(name) || (inRoutes && (ROUTE_PARAM.test(name) || ROUTE_GROUP.test(name)));
+
+const moduleViolation = (name: string): string | undefined => {
+  const parts = MODULE_PARTS.exec(name)?.groups;
+  if (parts?.stem !== undefined && KEBAB.test(parts.stem)) return undefined;
+  const suggestion =
+    parts === undefined
+      ? toKebab(name)
+      : `${toKebab(parts.stem ?? "")}${parts.suffix ?? ""}.${parts.extension ?? "ts"}`;
+  return format(messages.filenameModule, { name, suggestion });
+};
+
+const fileViolation = (name: string, area: string | undefined): string | undefined => {
+  if (name.startsWith("+")) {
+    return area === "routes" && ROUTE_FILE.test(name)
+      ? undefined
+      : format(messages.filenameRouteFile, { name });
+  }
+  if (name.endsWith(".svelte")) {
+    return PASCAL_COMPONENT.test(name)
+      ? undefined
+      : format(messages.filenameComponent, {
+          name,
+          suggestion: `${toPascal(name.slice(0, -7))}.svelte`,
+        });
+  }
+  if (area === "params") {
+    return PARAM_MATCHER.test(name)
+      ? undefined
+      : format(messages.filenameParamMatcher, {
+          name,
+          suggestion: name.toLowerCase().replaceAll("-", "_"),
+        });
+  }
+  return moduleViolation(name);
+};
+
+export const filenameViolation = (relativeToSrc: string): string | undefined => {
+  const segments = relativeToSrc.split("/");
+  const name = segments.at(-1) ?? "";
+  const directories = segments.slice(0, -1);
+  const area = directories[0];
+  const invalidDirectory = directories.find(
+    (directory, index) => !isValidDirectory(directory, area === "routes" && index > 0),
+  );
+  if (invalidDirectory !== undefined) {
+    return format(messages.filenameDirectory, {
+      name: invalidDirectory,
+      suggestion: toKebab(invalidDirectory),
+    });
+  }
+  return fileViolation(name, area);
+};

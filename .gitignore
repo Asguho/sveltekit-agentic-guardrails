@@ -1,0 +1,3 @@
+node_modules
+dist
+.oxlintrc.test.json
