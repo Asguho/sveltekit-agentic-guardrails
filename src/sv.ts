@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import { transforms } from "@sveltejs/sv-utils";
+import { svelteConfig, transforms } from "@sveltejs/sv-utils";
 import { defineAddon, defineAddonOptions } from "sv";
 
 import packageJson from "../package.json" with { type: "json" };
@@ -42,11 +42,26 @@ const onlyComments = (source: string): boolean =>
 const onlyCommentsAt = (file: string): boolean =>
   existsSync(file) && onlyComments(readFileSync(file, "utf8"));
 
-const withoutLineComments = (source: string): string =>
+const APP_D_TS_TEMPLATE_COMMENTS = new Set([
+  "// See https://svelte.dev/docs/kit/types#app.d.ts",
+  "// for information about these interfaces",
+  "// interface Error {}",
+  "// interface Locals {}",
+  "// interface PageData {}",
+  "// interface PageState {}",
+  "// interface Platform {}",
+]);
+
+const withoutTemplateComments = (source: string): string =>
   source
     .split("\n")
-    .filter((line) => !line.trim().startsWith("//"))
+    .filter((line) => !APP_D_TS_TEMPLATE_COMMENTS.has(line.trim()))
     .join("\n");
+
+const RPC_FACADE = 'export { command, form, prerender, query } from "$app/server";\n';
+
+const RUNES_OUTSIDE_NODE_MODULES =
+  "({ filename }) => filename.split(/[/\\\\]/).includes('node_modules') ? undefined : true";
 
 const addDevDependency = (data: PackageJson): void => {
   data.devDependencies = { ...data.devDependencies, [PACKAGE_NAME]: PACKAGE_RANGE };
@@ -136,11 +151,19 @@ export default defineAddon({
 
     if (onlyCommentsAt(libIndexPath)) sv.removeFile(libIndex);
 
-    sv.file(
-      `${directory.lib}/server/rpc.ts`,
-      () => 'export { command, form, prerender, query } from "$app/server";\n',
-    );
-    sv.file(`${directory.src}/app.d.ts`, withoutLineComments);
+    svelteConfig.edit({ sv, cwd }, ({ js, property }) => {
+      const compilerOptions = property("compilerOptions", { fallback: js.object.create({}) });
+      const runes = js.object.findProperty(compilerOptions, { name: "runes" });
+      if (runes !== undefined && !(runes.value.type === "Literal" && runes.value.value === false)) {
+        return false;
+      }
+      js.object.overrideProperties(compilerOptions, {
+        runes: js.common.parseExpression(RUNES_OUTSIDE_NODE_MODULES),
+      });
+    });
+
+    sv.file(`${directory.lib}/server/rpc.ts`, (content) => (content === "" ? RPC_FACADE : false));
+    sv.file(`${directory.src}/app.d.ts`, withoutTemplateComments);
 
     sv.file("AGENTS.md", (content) =>
       content.includes(AGENTS_HEADING)

@@ -31,6 +31,8 @@ const SUPERSEDED_RULES = new Set([
   "unicorn/no-static-only-class",
 ]);
 
+const KIT_CONVENTION_CONFLICTS = new Set(["eslint/no-underscore-dangle"]);
+
 const STRICT_EXTRAS = [
   "import/no-cycle",
   "typescript/no-explicit-any",
@@ -51,7 +53,7 @@ const RESIZE_OBSERVER_HOSTS = ["window", "globalThis", "self"] as const;
 
 const strictRules = Object.fromEntries(
   [...ruleCatalog, ...STRICT_EXTRAS]
-    .filter((rule) => !SUPERSEDED_RULES.has(rule))
+    .filter((rule) => !SUPERSEDED_RULES.has(rule) && !KIT_CONVENTION_CONFLICTS.has(rule))
     .map((rule) => [rule, "error"]),
 );
 

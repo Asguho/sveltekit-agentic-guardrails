@@ -1,31 +1,16 @@
-import { execFileSync, spawnSync } from "node:child_process";
 import { rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 
 import { afterAll, beforeAll, expect, test } from "vite-plus/test";
 
 import guardrails from "../dist/lint.mjs";
+import { bundledRules, selectRules } from "../scripts/rule-selection.ts";
+import { ruleCatalog } from "../src/rule-catalog.ts";
+import { lintApp, packageRoot } from "./oxlint.ts";
+import type { Diagnostic } from "./oxlint.ts";
 
-type Diagnostic = {
-  readonly code: string;
-  readonly filename: string;
-  readonly labels: ReadonlyArray<{ readonly span: { readonly line: number } }>;
-};
-
-const packageRoot = path.join(import.meta.dirname, "..");
-const configFile = path.join(packageRoot, ".oxlintrc.test.json");
 const longFile = path.join(packageRoot, "tests/fixture/src/lib/shared/long.ts");
 const fixture = "tests/fixture/src/";
-
-const vitePlusRequire = createRequire(
-  createRequire(import.meta.url).resolve("vite-plus/package.json"),
-);
-const oxlintBin = path.join(
-  path.dirname(vitePlusRequire.resolve("oxlint/package.json")),
-  "bin",
-  "oxlint",
-);
 
 const GUARDED_CODES = new Set([
   "eslint(no-restricted-imports)",
@@ -41,43 +26,24 @@ const GUARDED_CODES = new Set([
   "guardrails(filename-conventions)",
 ]);
 
-const lintFixture = (): string[] => {
-  const result = spawnSync(
-    process.execPath,
-    [oxlintBin, "-c", configFile, "--format=json", fixture],
-    {
-      cwd: packageRoot,
-      encoding: "utf8",
-    },
-  );
-  const { diagnostics } = JSON.parse(result.stdout) as { diagnostics: Diagnostic[] };
-  return diagnostics
-    .map((diagnostic) => {
-      const line = diagnostic.labels[0]?.span.line ?? 0;
-      return `${diagnostic.filename.slice(fixture.length)}:${line} ${diagnostic.code}`;
-    })
-    .toSorted();
-};
+const locationOf = (diagnostic: Diagnostic): string =>
+  `${diagnostic.filename.slice(fixture.length)}:${diagnostic.labels[0]?.span.line ?? 0}`;
 
+let diagnostics: Diagnostic[] = [];
 let reported: string[] = [];
 
 beforeAll(() => {
   writeFileSync(
-    configFile,
-    JSON.stringify({
-      plugins: ["eslint", "typescript", "unicorn", "oxc", "import"],
-      overrides: guardrails({ app: "tests/fixture", maxFileLines: 1000 }),
-    }),
-  );
-  writeFileSync(
     longFile,
     Array.from({ length: 1001 }, (_, index) => `export const v${index} = ${index};`).join("\n"),
   );
-  reported = lintFixture();
+  diagnostics = lintApp("tests/fixture");
+  reported = diagnostics
+    .map((diagnostic) => `${locationOf(diagnostic)} ${diagnostic.code}`)
+    .toSorted();
 });
 
 afterAll(() => {
-  rmSync(configFile, { force: true });
   rmSync(longFile, { force: true });
 });
 
@@ -93,7 +59,19 @@ test("reports every guardrail violation in the fixture and nothing else", () => 
       "lib/features/cart/raw.remote.ts:1 eslint(no-restricted-imports)",
       "lib/shared/cycle-a.ts:1 import(no-cycle)",
       "lib/shared/cycle-b.ts:1 import(no-cycle)",
+      "lib/shared/disguised.ts:1 guardrails(no-comments)",
       "lib/shared/format.ts:1 guardrails(module-boundaries)",
+      "lib/shared/env.ts:1 guardrails(module-boundaries)",
+      "lib/entities/order/discount.ts:1 guardrails(module-boundaries)",
+      "lib/entities/customer/index.ts:1 guardrails(module-boundaries)",
+      "lib/entities/loose.ts:1 guardrails(module-boundaries)",
+      "lib/features/cart/pricing.ts:2 guardrails(module-boundaries)",
+      "lib/features/cart/pricing.ts:3 guardrails(module-boundaries)",
+      "lib/server/auth.ts:1 guardrails(module-boundaries)",
+      "lib/utils/helpers.ts:1 guardrails(module-boundaries)",
+      "utils.ts:1 guardrails(module-boundaries)",
+      "routes/api/raw/+server.ts:1 guardrails(module-boundaries)",
+      "routes/orders/+page.ts:1 guardrails(module-boundaries)",
       "lib/shared/long.ts:1 guardrails(max-file-lines)",
       "routes/+page.server.ts:1 guardrails(no-server-load)",
       "routes/+page.svelte:3 guardrails(module-boundaries)",
@@ -108,6 +86,40 @@ test("reports every guardrail violation in the fixture and nothing else", () => 
   );
 });
 
+test.each([
+  [
+    "lib/shared/env.ts:1",
+    "'src/lib/shared' must not import from 'src/lib/server': it may import only its own modules.",
+  ],
+  [
+    "lib/entities/order/discount.ts:1",
+    "'src/lib/entities/<entity>' must not import from 'src/lib/features/<feature>': it may import only src/lib/shared.",
+  ],
+  ["lib/server/auth.ts:1", "'src/lib/server' must not import from 'src/lib/features/<feature>'"],
+  ["routes/api/raw/+server.ts:1", "'src/routes' must not import from 'src/lib/server'"],
+  ["lib/entities/customer/index.ts:1", "Entity 'customer' must not import from entity 'order'."],
+  [
+    "lib/features/cart/pricing.ts:2",
+    "Import 'order' through its public API '#lib/entities/order/index.ts'",
+  ],
+  [
+    "lib/features/cart/pricing.ts:3",
+    "Inside a feature, src/lib/server is only importable from *.remote.ts files",
+  ],
+  [
+    "routes/orders/+page.ts:1",
+    "Feature 'cart''s server code is reached through '#lib/features/cart/server/index.ts'",
+  ],
+  ["lib/utils/helpers.ts:1", "This file is outside the architecture."],
+  ["utils.ts:1", "This file is outside the architecture."],
+  ["lib/entities/loose.ts:1", "This file is outside the architecture."],
+])("%s explains its boundary violation", (location, expected) => {
+  const messages = diagnostics
+    .filter((diagnostic) => locationOf(diagnostic) === location)
+    .map((diagnostic) => diagnostic.message);
+  expect(messages).toEqual([expect.stringContaining(expected)]);
+});
+
 test("leaves conforming files clean", () => {
   const clean = [
     "app.d.ts",
@@ -116,7 +128,15 @@ test("leaves conforming files clean", () => {
     "lib/features/cart/cart.remote.ts",
     "lib/features/cart/server/db.ts",
     "lib/features/cart/clock.adapter.svelte.ts",
+    "lib/features/cart/cart-store.svelte.ts",
     "lib/features/checkout/index.ts",
+    "lib/shared/annotated.ts",
+    "lib/entities/order/index.ts",
+    "lib/entities/order/total.ts",
+    "lib/features/cart/server/index.ts",
+    "lib/server/db.ts",
+    "hooks.server.ts",
+    "routes/api/cart/+server.ts",
     "params/integer.ts",
     "routes/(app)/blog/[slug]/+page.ts",
   ];
@@ -125,15 +145,12 @@ test("leaves conforming files clean", () => {
   );
 });
 
-test("the generated rule catalog matches the bundled oxlint", () => {
-  const output = execFileSync(process.execPath, [oxlintBin, "--rules", "--format=json"], {
-    encoding: "utf8",
-  });
-  const known = new Set(
-    (JSON.parse(output) as Array<{ scope: string; value: string }>).map(
-      (rule) => `${rule.scope}/${rule.value}`,
-    ),
-  );
+test("the rule catalog is exactly what the generator selects from the bundled oxlint", () => {
+  expect([...ruleCatalog]).toEqual(selectRules(bundledRules()));
+});
+
+test("every configured native rule exists in the bundled oxlint", () => {
+  const known = new Set(bundledRules().map((rule) => `${rule.scope}/${rule.value}`));
   const configured = Object.keys(guardrails({ app: "." })[0]?.rules ?? {}).filter(
     (rule) => !rule.startsWith("guardrails/"),
   );

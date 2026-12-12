@@ -1,3 +1,5 @@
+import { layerMap, SRC_ROOT_FILES } from "./layers.ts";
+
 export const DEFAULT_MAX_FILE_LINES = 1000;
 
 export const messages = {
@@ -6,21 +8,27 @@ export const messages = {
   noEffect:
     "{{name}} is only allowed in *.adapter.svelte.ts files that synchronize with an external system. Prefer $derived for computed values, function bindings (bind:value={get, set}) for two-way transforms, event handlers for user interactions and {@attach} for DOM work.",
   noClass:
-    "Classes are not allowed. Write a factory function that returns an object; expose reactive state through getters over $state.",
+    "Classes are only allowed in *.svelte.ts modules, for reactive state held in $state fields. Elsewhere write a factory function that returns an object.",
   noComments:
-    "Comments are not allowed. If the code needs explaining, restructure it: rename, extract a function or move the rule into types. If the comment justifies a workaround, fix the root cause.",
+    "Comments are not allowed. If the code needs explaining, restructure it: rename, extract a function or move the rule into types. If the comment justifies a workaround, fix the root cause. Only /*! license */ notices and /* #__PURE__ */ bundler annotations are allowed.",
   maxFileLines:
     "File has {{lines}} lines (max {{max}}). Split it by responsibility: extract subcomponents, or move logic into a module inside the same feature.",
+  layerImport: "'{{from}}' must not import from '{{to}}': it may import {{allowed}}. {{instead}}",
   crossFeature:
-    "Feature '{{from}}' must not import from feature '{{to}}'. Features are composed in routes: pass data and components through props or snippets from a +page.svelte or +layout.svelte.",
+    "Feature '{{from}}' must not import from feature '{{to}}'. Features are composed in routes: pass data and components through props or snippets from a +page.svelte or +layout.svelte. If both features need the same domain types or logic, move them to src/lib/entities/<entity>.",
+  crossEntity:
+    "Entity '{{from}}' must not import from entity '{{to}}'. Refer to the other entity by id, or move the logic that needs both into the feature that uses it.",
   deepImport:
-    "Import feature '{{feature}}' through its public API '#lib/features/{{feature}}/index.ts', not its internals. Export what you need from that file.",
-  sharedImportsFeature:
-    "src/lib/shared must not depend on features. Move the code into the feature, or move what both need into src/lib/shared.",
+    "Import '{{slice}}' through its public API '#lib/{{layer}}/{{slice}}/index.ts', not its internals. Export what you need from that file.",
+  featureServerApi:
+    "Feature '{{feature}}''s server code is reached through '#lib/features/{{feature}}/server/index.ts', and only from +server.ts endpoints and hooks.server.ts. Pages and components call the feature's remote functions instead.",
   featureServerOutsideRemote:
     "src/lib/features/{{feature}}/server is only importable from the feature's *.remote.ts files. Call a remote function instead.",
+  serverOutsideFeatureServer:
+    "Inside a feature, src/lib/server is only importable from *.remote.ts files and the feature's server/ folder. Move this code into src/lib/features/<feature>/server, or call a remote function.",
   rpcOutsideRemote:
     "#lib/server/rpc.ts is only importable from *.remote.ts files inside a feature.",
+  unclassifiedFile: `This file is outside the architecture. Code lives in ${layerMap()}. At the src root only ${SRC_ROOT_FILES.join(", ")} and *.test.ts or *.spec.ts files are allowed. Move the file into the layer it belongs to.`,
   remoteOutsideFeature:
     "Remote functions belong to a feature. Move this file to src/lib/features/<feature>/<name>.remote.ts.",
   rawRemoteFunction:
@@ -32,7 +40,7 @@ export const messages = {
   filenameModule:
     "Modules use kebab-case file names, optionally followed by a SvelteKit suffix (.svelte, .remote, .server, .client, .adapter.svelte, .d, .test, .spec): rename '{{name}}' to '{{suggestion}}'.",
   filenameDirectory:
-    "Directories use kebab-case; inside src/routes they may also be [param], [[optional]], [...rest], [param=matcher] or (group): rename '{{name}}' to '{{suggestion}}'.",
+    "Directories use kebab-case. Inside src/routes a directory may also be a (group), or mix lowercase literal text (letters, digits, '-' and '.') with [param], [[optional]], [...rest], [param=matcher] and escapes such as [x+2e]: rename '{{name}}' to '{{suggestion}}'.",
   filenameRouteFile:
     "'{{name}}' is not a SvelteKit route file. Route files are +page.svelte, +layout.svelte, +error.svelte, +page.ts, +layout.ts and +server.ts, and they only belong in src/routes.",
   filenameParamMatcher:

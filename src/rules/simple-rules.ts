@@ -1,7 +1,7 @@
 import { defineRule } from "vite-plus/lint/plugins";
 import type { ESTree } from "vite-plus/lint/plugins";
 
-import { isAdapterFile, isServerLoadFile } from "../architecture.ts";
+import { isAdapterFile, isRunesModule, isServerLoadFile } from "../architecture.ts";
 import { DEFAULT_MAX_FILE_LINES, messages } from "../messages.ts";
 import { countLines } from "../svelte-file.ts";
 
@@ -73,11 +73,29 @@ export const noEffect = defineRule({
 
 export const noClass = defineRule({
   meta: { type: "suggestion", messages: { noClass: messages.noClass } },
-  create: (context) => ({
-    ClassDeclaration: (node) => context.report({ node, messageId: "noClass" }),
-    ClassExpression: (node) => context.report({ node, messageId: "noClass" }),
-  }),
+  create: (context) => {
+    if (isRunesModule(context.filename)) return {};
+    return {
+      ClassDeclaration: (node) => context.report({ node, messageId: "noClass" }),
+      ClassExpression: (node) => context.report({ node, messageId: "noClass" }),
+    };
+  },
 });
+
+const BUNDLER_ANNOTATIONS = new Set([
+  "#__PURE__",
+  "@__PURE__",
+  "#__NO_SIDE_EFFECTS__",
+  "@__NO_SIDE_EFFECTS__",
+]);
+
+const SUPPRESSION_DIRECTIVE = /oxlint-|eslint-|@ts-|svelte-ignore/u;
+
+const isPermittedComment = (comment: ESTree.Comment, isDeclarationFile: boolean): boolean => {
+  if (comment.type === "Line") return isDeclarationFile && comment.value.startsWith("/ <reference");
+  const isLicense = comment.value.startsWith("!") && !SUPPRESSION_DIRECTIVE.test(comment.value);
+  return isLicense || BUNDLER_ANNOTATIONS.has(comment.value.trim());
+};
 
 export const noComments = defineRule({
   meta: { type: "suggestion", messages: { noComments: messages.noComments } },
@@ -85,9 +103,9 @@ export const noComments = defineRule({
     Program: () => {
       const isDeclarationFile = context.filename.endsWith(".d.ts");
       for (const comment of context.sourceCode.getAllComments()) {
-        const isTypeReference =
-          isDeclarationFile && comment.type === "Line" && comment.value.startsWith("/ <reference");
-        if (!isTypeReference) context.report({ node: comment, messageId: "noComments" });
+        if (!isPermittedComment(comment, isDeclarationFile)) {
+          context.report({ node: comment, messageId: "noComments" });
+        }
       }
     },
   }),
