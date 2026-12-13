@@ -47,6 +47,7 @@ const lintFixture = (): string[] => {
     [oxlintBin, "-c", configFile, "--format=json", fixture],
     {
       cwd: packageRoot,
+      stdio: ["ignore", "pipe", "pipe"],
       encoding: "utf8",
     },
   );
@@ -127,6 +128,7 @@ test("leaves conforming files clean", () => {
 
 test("the generated rule catalog matches the bundled oxlint", () => {
   const output = execFileSync(process.execPath, [oxlintBin, "--rules", "--format=json"], {
+    stdio: ["ignore", "pipe", "pipe"],
     encoding: "utf8",
   });
   const known = new Set(
@@ -138,4 +140,16 @@ test("the generated rule catalog matches the bundled oxlint", () => {
     (rule) => !rule.startsWith("guardrails/"),
   );
   expect(configured.filter((rule) => !known.has(rule))).toEqual([]);
+});
+
+test("limits the official add-on import exceptions to the generated stylesheet and schema", () => {
+  expect(
+    reported.filter(
+      (entry) =>
+        entry.includes("import(no-namespace)") || entry.includes("import(no-unassigned-import)"),
+    ),
+  ).toEqual([
+    "lib/server/db/index.ts:2 import(no-namespace)",
+    "routes/+layout.svelte:3 import(no-unassigned-import)",
+  ]);
 });

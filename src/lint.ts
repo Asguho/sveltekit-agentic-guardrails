@@ -98,6 +98,14 @@ export default function guardrails({
       rules: { "unicorn/require-module-specifiers": "off" },
     },
     {
+      files: [`${src}/routes/+layout.svelte`],
+      rules: { "import/no-unassigned-import": ["error", { allow: ["./layout.css"] }] },
+    },
+    {
+      files: [`${src}/lib/server/db/index.ts`],
+      rules: { "import/no-namespace": ["error", { ignore: ["./schema", "./schema.ts"] }] },
+    },
+    {
       files: [`${src}/lib/server/rpc.{js,ts}`],
       rules: { "eslint/no-restricted-imports": "off" },
     },
