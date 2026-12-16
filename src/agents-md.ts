@@ -26,6 +26,7 @@ Start a new slice with the scaffolder instead of creating folders by hand: \`vp 
 src/lib/features/<feature>/
   index.ts                     public API for routes: components and remote functions
   <name>.remote.ts             remote functions: query, form, command, prerender
+  queries/                     all feature imports of the database client and schema
   server/index.ts              server API, only for +server.ts endpoints and hooks.server.ts
   server/                      server-only code, imported only by this feature's *.remote.ts
   components/
@@ -36,8 +37,12 @@ src/lib/entities/<entity>/
 
 ### Rules
 
+- **Validation:** Use Zod for input schemas. Import \`{ z }\` from \`zod\` and pass the schema to the remote function helper.
 - **Data loading:** no \`+page.server.ts\` or \`+layout.server.ts\`. Define remote functions with the helpers from \`#lib/server/rpc.ts\` in a feature's \`*.remote.ts\` and \`await\` them in components.
+- **RPC exports:** In \`*.remote.ts\` and \`*.remote.js\`, keep only imports, types and direct RPC exports like \`export const getCart = query(...);\`. Move standalone helpers to the feature's \`server/\` folder and database access to \`queries/\`.
+- **Request context:** Destructure the last RPC handler argument, for example \`query(({ cookies }) => cookies.get("theme"))\`. With input use \`(data, context)\` or \`(data, issue, context)\` for forms. Only forms and commands may change cookies. Hooks receive \`event\` directly. Pass only the fields helpers need. Only \`src/lib/server/rpc.ts\` may import \`getRequestEvent\`.
 - **Slices:** a feature never imports another feature, and an entity never imports another entity. Routes compose features through props and snippets; what several features share goes into an entity. From outside, import a slice only through its \`index.ts\`. \`#lib\` imports resolve through package.json \`imports\`, so always write the file extension.
+- **Database:** Only files in \`src/lib/features/<feature>/queries/\` may import \`#lib/server/db/\` inside a feature. Call these private functions from the same feature’s remote functions or server code.
 - **Server code:** \`src/lib/server\` and a feature's \`server/\` folder are reached from a feature's \`*.remote.ts\` files. \`+server.ts\` endpoints and \`hooks.server.ts\` use \`#lib/features/<feature>/server/index.ts\`.
 - **Reactivity:** no \`$effect\`, \`onMount\`, \`onDestroy\`, \`beforeUpdate\` or \`afterUpdate\`. Use \`$derived\`, function bindings (\`bind:value={get, set}\`), event handlers and \`{@attach}\`. Only \`*.adapter.svelte.ts\` files may synchronize with external systems.
 - **Element size:** no \`ResizeObserver\`. Use dimension bindings (\`bind:clientWidth\`, \`bind:clientHeight\`, \`bind:offsetWidth\`, \`bind:offsetHeight\`, \`bind:contentRect\`, \`bind:contentBoxSize\`, \`bind:borderBoxSize\`, \`bind:devicePixelContentBoxSize\`), and \`innerWidth\`/\`innerHeight\` from \`svelte/reactivity/window\` for the window.

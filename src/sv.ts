@@ -5,6 +5,7 @@ import { parse, svelteConfig, transforms } from "@sveltejs/sv-utils";
 import { defineAddon, defineAddonOptions } from "sv";
 
 import packageJson from "../package.json" with { type: "json" };
+import { rpcTemplate } from "./rpc-template.ts";
 import { AGENTS_HEADING, agentsSection } from "./agents-md.ts";
 
 type PackageJson = {
@@ -63,7 +64,8 @@ const withoutTemplateComments = (source: string): string =>
     .filter((line) => !APP_D_TS_TEMPLATE_COMMENTS.has(line.trim()))
     .join("\n");
 
-const RPC_FACADE = 'export { command, form, prerender, query } from "$app/server";\n';
+const legacyRpc =
+  /^export\s*\{\s*command,\s*form,\s*prerender,\s*query\s*\}\s*from\s*["']\$app\/server["'];?$/u;
 
 const RUNES_OUTSIDE_NODE_MODULES =
   "({ filename }) => filename.split(/[/\\\\]/).includes('node_modules') ? undefined : true";
@@ -127,6 +129,9 @@ export default defineAddon({
     const libIndexPath = path.join(cwd, libIndex);
 
     const appPackage = readPackageJson(cwd);
+    if (!appPackage?.dependencies?.zod && !appPackage?.devDependencies?.zod) {
+      sv.dependency("zod", "^4.0.0");
+    }
     if (appPackage?.devDependencies?.[PACKAGE_NAME] === undefined) {
       sv.devDependency(PACKAGE_NAME, PACKAGE_RANGE);
     }
@@ -197,7 +202,15 @@ export default defineAddon({
       });
     });
 
-    sv.file(`${directory.lib}/server/rpc.ts`, (content) => (content === "" ? RPC_FACADE : false));
+    if (
+      !appPackage?.dependencies?.["@standard-schema/spec"] &&
+      !appPackage?.devDependencies?.["@standard-schema/spec"]
+    ) {
+      sv.devDependency("@standard-schema/spec", "^1.1.0");
+    }
+    sv.file(`${directory.lib}/server/rpc.ts`, (content) =>
+      content.trim() === "" || legacyRpc.test(content.trim()) ? rpcTemplate : false,
+    );
     sv.file(`${directory.src}/app.d.ts`, withoutTemplateComments);
 
     for (const file of ["drizzle.config.ts", `${directory.lib}/server/db/index.ts`]) {

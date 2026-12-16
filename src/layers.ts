@@ -16,6 +16,7 @@ export type Layer = {
 
 export const SRC_ROOT_FILES = [
   "app.d.ts",
+  "env.ts",
   "hooks.server.ts",
   "hooks.client.ts",
   "hooks.ts",

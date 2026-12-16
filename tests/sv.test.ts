@@ -35,9 +35,10 @@ afterEach(() => {
 test("creates the rpc façade on a fresh install", async () => {
   const cwd = createApp();
   await install(cwd);
-  expect(read(cwd, "src/lib/server/rpc.ts")).toBe(
-    'export { command, form, prerender, query } from "$app/server";\n',
-  );
+  const rpc = read(cwd, "src/lib/server/rpc.ts");
+  expect(rpc).toContain("run(data, getRequestEvent())");
+  expect(rpc).toContain("run(data, issue, getRequestEvent())");
+  expect(read(cwd, "package.json")).toContain("@standard-schema/spec");
 });
 
 test("keeps an application-owned rpc façade on reinstall", async () => {
@@ -88,4 +89,31 @@ test("keeps a runes option the app already sets", async () => {
   await install(cwd);
   expect(read(cwd, "vite.config.ts")).toContain("runes: true");
   expect(read(cwd, "vite.config.ts")).not.toContain("node_modules");
+});
+
+test("installs Zod for validation and keeps an existing version on reinstall", async () => {
+  const cwd = createApp();
+  await install(cwd);
+  const manifest = JSON.parse(read(cwd, "package.json")) as {
+    dependencies: Record<string, string>;
+  };
+  expect(manifest.dependencies.zod).toBe("^4.0.0");
+  expect(read(cwd, "AGENTS.md")).toContain("Use Zod");
+  manifest.dependencies.zod = "catalog:";
+  writeFileSync(path.join(cwd, "package.json"), JSON.stringify(manifest));
+  await install(cwd);
+  expect(JSON.parse(read(cwd, "package.json"))).toMatchObject({
+    dependencies: { zod: "catalog:" },
+  });
+});
+
+test("upgrades the stock re-export to handlers with context", async () => {
+  const cwd = createApp();
+  await install(cwd);
+  writeFileSync(
+    path.join(cwd, "src/lib/server/rpc.ts"),
+    'export { command, form, prerender, query } from "$app/server";',
+  );
+  await install(cwd);
+  expect(read(cwd, "src/lib/server/rpc.ts")).toContain("run(data, getRequestEvent())");
 });

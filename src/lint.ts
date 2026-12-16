@@ -87,8 +87,34 @@ export default function guardrails({
         "guardrails/no-class": "error",
         "guardrails/no-comments": "error",
         "guardrails/max-file-lines": ["error", { max: maxFileLines }],
+        "guardrails/remote-exports": "error",
         "guardrails/module-boundaries": "error",
         "guardrails/filename-conventions": "error",
+      },
+    },
+    {
+      files: [`${src}/**/*.remote.{ts,js}`, `${src}/lib/server/rpc.{ts,js}`],
+      plugins: ["typescript"],
+      rules: {
+        "typescript/prefer-readonly-parameter-types": [
+          "error",
+          {
+            allow: [
+              { from: "lib", name: "Request" },
+              { from: "file", name: "Locals" },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      files: [`${src}/hooks.server.{ts,js}`, `${src}/lib/features/*/server/index.{ts,js}`],
+      plugins: ["typescript"],
+      rules: {
+        "typescript/prefer-readonly-parameter-types": [
+          "error",
+          { allow: [{ from: "package", package: "@sveltejs/kit", name: "RequestEvent" }] },
+        ],
       },
     },
     {
@@ -97,14 +123,17 @@ export default function guardrails({
     },
     {
       files: [`${src}/**/*.d.ts`],
+      plugins: ["unicorn"],
       rules: { "unicorn/require-module-specifiers": "off" },
     },
     {
       files: [`${src}/routes/+layout.svelte`],
+      plugins: ["import"],
       rules: { "import/no-unassigned-import": ["error", { allow: ["./layout.css"] }] },
     },
     {
       files: [`${src}/lib/server/db/index.ts`],
+      plugins: ["import"],
       rules: { "import/no-namespace": ["error", { ignore: ["./schema", "./schema.ts"] }] },
     },
     {

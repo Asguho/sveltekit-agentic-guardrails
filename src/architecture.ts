@@ -93,7 +93,10 @@ export const isPublicEntry = (rest: string): boolean => PUBLIC_ENTRIES.has(rest)
 export const isRpcModule = (rest: string): boolean => RPC_FILES.has(rest);
 
 export const isFeatureServerPath = (rest: string): boolean =>
-  rest === "server" || rest.startsWith("server/");
+  rest === "server" ||
+  rest.startsWith("server/") ||
+  rest === "queries" ||
+  rest.startsWith("queries/");
 
 export const isFeatureServerEntry = (rest: string): boolean =>
-  isFeatureServerPath(rest) && isPublicEntry(rest.slice("server/".length));
+  (rest === "server" || rest.startsWith("server/")) && isPublicEntry(rest.slice("server/".length));

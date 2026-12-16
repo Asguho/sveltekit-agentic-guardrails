@@ -1,1 +1,1 @@
-export { loadCart } from "./db.ts";
+export { loadCart } from "../queries/db.ts";

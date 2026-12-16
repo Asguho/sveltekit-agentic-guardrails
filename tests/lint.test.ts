@@ -23,6 +23,7 @@ const GUARDED_CODES = new Set([
   "guardrails(no-comments)",
   "guardrails(max-file-lines)",
   "guardrails(module-boundaries)",
+  "guardrails(remote-exports)",
   "guardrails(filename-conventions)",
 ]);
 
@@ -56,6 +57,19 @@ test("reports every guardrail violation in the fixture and nothing else", () => 
       "lib/features/cart/components/Cart.svelte:4 guardrails(module-boundaries)",
       "lib/features/cart/components/Cart.svelte:5 guardrails(no-comments)",
       "lib/features/cart/components/Cart.svelte:7 guardrails(no-effect)",
+      "lib/features/cart/event.remote.ts:1 guardrails(module-boundaries)",
+      "lib/features/cart/event.remote.ts:2 guardrails(module-boundaries)",
+      "lib/features/cart/event.remote.ts:4 guardrails(module-boundaries)",
+      "lib/features/cart/event.remote.ts:5 guardrails(module-boundaries)",
+      "lib/features/cart/event.remote.ts:3 guardrails(remote-exports)",
+      "lib/features/cart/event.remote.ts:4 guardrails(remote-exports)",
+      "lib/features/cart/event.remote.ts:5 guardrails(remote-exports)",
+      "lib/features/cart/leak.remote.ts:1 guardrails(remote-exports)",
+      "lib/features/cart/raw.remote.ts:3 guardrails(remote-exports)",
+      "lib/features/cart/helpers.remote.ts:3 guardrails(remote-exports)",
+      "lib/features/cart/helpers.remote.ts:6 guardrails(remote-exports)",
+      "lib/features/cart/helpers.remote.ts:7 guardrails(remote-exports)",
+      "lib/features/cart/helpers.remote.js:3 guardrails(remote-exports)",
       "lib/features/cart/raw.remote.ts:1 eslint(no-restricted-imports)",
       "lib/shared/cycle-a.ts:1 import(no-cycle)",
       "lib/shared/cycle-b.ts:1 import(no-cycle)",
@@ -65,6 +79,8 @@ test("reports every guardrail violation in the fixture and nothing else", () => 
       "lib/entities/order/discount.ts:1 guardrails(module-boundaries)",
       "lib/entities/customer/index.ts:1 guardrails(module-boundaries)",
       "lib/entities/loose.ts:1 guardrails(module-boundaries)",
+      "lib/features/cart/server/leak.ts:1 guardrails(module-boundaries)",
+      "lib/features/cart/leak.remote.ts:1 guardrails(module-boundaries)",
       "lib/features/cart/pricing.ts:2 guardrails(module-boundaries)",
       "lib/features/cart/pricing.ts:3 guardrails(module-boundaries)",
       "lib/server/auth.ts:1 guardrails(module-boundaries)",
@@ -87,6 +103,9 @@ test("reports every guardrail violation in the fixture and nothing else", () => 
 });
 
 test.each([
+  ["lib/features/cart/helpers.remote.ts:3", "Move helpers to this feature's server/ folder"],
+  ["lib/features/cart/event.remote.ts:1", "Use the final RPC handler argument"],
+  ["lib/features/cart/event.remote.ts:2", "Use the final RPC handler argument"],
   [
     "lib/shared/env.ts:1",
     "'src/lib/shared' must not import from 'src/lib/server': it may import only its own modules.",
@@ -104,7 +123,7 @@ test.each([
   ],
   [
     "lib/features/cart/pricing.ts:3",
-    "Inside a feature, src/lib/server is only importable from *.remote.ts files",
+    "Move database access into src/lib/features/<feature>/queries/",
   ],
   [
     "routes/orders/+page.ts:1",
@@ -126,7 +145,7 @@ test("leaves conforming files clean", () => {
     "lib/server/rpc.ts",
     "lib/features/cart/index.ts",
     "lib/features/cart/cart.remote.ts",
-    "lib/features/cart/server/db.ts",
+    "lib/features/cart/queries/db.ts",
     "lib/features/cart/clock.adapter.svelte.ts",
     "lib/features/cart/cart-store.svelte.ts",
     "lib/features/checkout/index.ts",

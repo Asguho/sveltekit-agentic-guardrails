@@ -23,14 +23,20 @@ export const messages = {
   featureServerApi:
     "Feature '{{feature}}''s server code is reached through '#lib/features/{{feature}}/server/index.ts', and only from +server.ts endpoints and hooks.server.ts. Pages and components call the feature's remote functions instead.",
   featureServerOutsideRemote:
-    "src/lib/features/{{feature}}/server is only importable from the feature's *.remote.ts files. Call a remote function instead.",
+    "src/lib/features/{{feature}}/server and queries/ are private to the feature's remote functions and server code. Call a remote function instead.",
+  databaseOutsideQueries:
+    "Move database access into src/lib/features/<feature>/queries/ and call it from the feature's remote functions or server code.",
   serverOutsideFeatureServer:
-    "Inside a feature, src/lib/server is only importable from *.remote.ts files and the feature's server/ folder. Move this code into src/lib/features/<feature>/server, or call a remote function.",
+    "Inside a feature, src/lib/server is only importable from *.remote.ts files and the feature's server/ and queries/ folders. Move this code into src/lib/features/<feature>/server, or call a remote function.",
   rpcOutsideRemote:
     "#lib/server/rpc.ts is only importable from *.remote.ts files inside a feature.",
   unclassifiedFile: `This file is outside the architecture. Code lives in ${layerMap()}. At the src root only ${SRC_ROOT_FILES.join(", ")} and *.test.ts or *.spec.ts files are allowed. Move the file into the layer it belongs to.`,
+  remoteExports:
+    "Keep *.remote.ts and *.remote.js for RPC exports. Move helpers to this feature's server/ folder and database access to queries/. Export each RPC directly, e.g. export const getCart = query(...), using #lib/server/rpc.ts.",
   remoteOutsideFeature:
     "Remote functions belong to a feature. Move this file to src/lib/features/<feature>/<name>.remote.ts.",
+  requestEvent:
+    "Use the final RPC handler argument, e.g. query(({ cookies }) => ...) or form(schema, (data, issue, { cookies }) => ...). In hooks use event. Pass required values to helpers instead of calling getRequestEvent().",
   rawRemoteFunction:
     "Import remote function helpers from '#lib/server/rpc.ts', not '$app/server'. The wrappers are where authentication and other cross-cutting policies live.",
   noResizeObserver:

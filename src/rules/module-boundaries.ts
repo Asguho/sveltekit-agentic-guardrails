@@ -32,7 +32,12 @@ type Violation =
       readonly messageId: "featureServerApi" | "featureServerOutsideRemote";
       readonly data: { feature: string };
     }
-  | { readonly messageId: "serverOutsideFeatureServer" | "rpcOutsideRemote" };
+  | {
+      readonly messageId:
+        | "databaseOutsideQueries"
+        | "serverOutsideFeatureServer"
+        | "rpcOutsideRemote";
+    };
 
 const isLayered = (location: ModuleLocation): location is LayeredLocation =>
   location.layer !== "unclassified" && location.layer !== "outside";
@@ -76,6 +81,13 @@ const serverViolation = (
   serverModule: string,
 ): Violation | undefined => {
   const isFeatureRemote = from.layer === "features" && isRemoteFile(importer);
+  if (
+    from.layer === "features" &&
+    /^db(?:$|[/?#]|\.[jt]s$)/u.test(serverModule) &&
+    !from.rest.startsWith("queries/")
+  ) {
+    return { messageId: "databaseOutsideQueries" };
+  }
   if (isRpcModule(serverModule)) {
     const isSelf = from.layer === "server" && isRpcModule(from.rest);
     return isFeatureRemote || isSelf ? undefined : { messageId: "rpcOutsideRemote" };
@@ -125,6 +137,8 @@ export const moduleBoundaries = defineRule({
   meta: {
     type: "problem",
     messages: {
+      requestEvent: messages.requestEvent,
+      databaseOutsideQueries: messages.databaseOutsideQueries,
       layerImport: messages.layerImport,
       crossFeature: messages.crossFeature,
       crossEntity: messages.crossEntity,
@@ -146,6 +160,21 @@ export const moduleBoundaries = defineRule({
         ? { Program: (node) => context.report({ node, messageId: "unclassifiedFile" }) }
         : {};
     }
+    const rpc = from.layer === "server" && isRpcModule(from.rest);
+    const checkEvent = (source: ESTree.Expression, name: string, reexport = false) => {
+      if (name !== "getRequestEvent" && name !== "*") return;
+      if (source.type !== "Literal" || typeof source.value !== "string") return;
+      if (source.value === "$app/server") {
+        if (rpc && !reexport && name === "getRequestEvent") return;
+      } else {
+        if (name === "*") return;
+        const target = resolveImport(source.value, context.filename, appRoot);
+        if (!target) return;
+        const to = locate(appRoot, target);
+        if (to.layer !== "server" || !isRpcModule(to.rest)) return;
+      }
+      context.report({ node: source, messageId: "requestEvent" });
+    };
     const check = (source: ESTree.Expression): void => checkSource(context, appRoot, from, source);
     return {
       Program: (node) => {
@@ -153,12 +182,38 @@ export const moduleBoundaries = defineRule({
           context.report({ node, messageId: "remoteOutsideFeature" });
         }
       },
-      ImportDeclaration: (node) => check(node.source),
-      ExportAllDeclaration: (node) => check(node.source),
+      ImportDeclaration: (node) => {
+        check(node.source);
+        for (const specifier of node.specifiers) {
+          if (specifier.type === "ImportNamespaceSpecifier") checkEvent(node.source, "*");
+          if (specifier.type === "ImportSpecifier") {
+            const { imported } = specifier;
+            checkEvent(
+              node.source,
+              imported.type === "Identifier" ? imported.name : imported.value,
+            );
+          }
+        }
+      },
+      ExportAllDeclaration: (node) => {
+        check(node.source);
+        checkEvent(node.source, "*");
+      },
       ExportNamedDeclaration: (node) => {
         if (node.source !== null) check(node.source);
+        for (const { local, exported } of node.specifiers) {
+          const name = exported.type === "Identifier" ? exported.name : exported.value;
+          if (rpc && name === "getRequestEvent") {
+            context.report({ node: exported, messageId: "requestEvent" });
+          } else if (node.source !== null) {
+            checkEvent(node.source, local.type === "Identifier" ? local.name : local.value, true);
+          }
+        }
       },
-      ImportExpression: (node) => check(node.source),
+      ImportExpression: (node) => {
+        check(node.source);
+        checkEvent(node.source, "*");
+      },
     };
   },
 });

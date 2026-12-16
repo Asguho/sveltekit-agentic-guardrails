@@ -43,7 +43,8 @@
     "generate": "node scripts/generate-rule-catalog.ts",
     "test": "vp pack && vp test",
     "check": "vp check",
-    "prepack": "vp pack"
+    "prepack": "vp pack",
+    "demo": "node scripts/demo/generate.mjs"
   },
   "devDependencies": {
     "@sveltejs/sv-utils": "^1.2.0",
