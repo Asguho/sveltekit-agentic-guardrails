@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import {
   appendFileSync,
   copyFileSync,
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -83,7 +84,8 @@ for (const dir of [root, cwd]) {
   pkg.devDependencies["@types/node"] = "^24.0.0";
   writeFileSync(file, JSON.stringify(pkg));
 }
-appendFileSync(join(cwd, ".env"), `\nAUTH_SECRET=${randomBytes(32).toString("base64")}\n`);
+const secretBytes = 32;
+appendFileSync(join(cwd, ".env"), `\nAUTH_SECRET=${randomBytes(secretBytes).toString("base64")}\n`);
 const lock = join(import.meta.dirname, "pnpm-lock.yaml");
 const generated = join(root, "pnpm-lock.yaml");
 const update = process.argv.includes("--update-lock");
@@ -108,6 +110,20 @@ run(root, "exec", "vp", "fmt");
 run(root, "exec", "vp", "check");
 run(cwd, "run", "check");
 run(cwd, "run", "test");
+
+cpSync(join(authRepo, "demo/src"), join(cwd, "src"), {
+  recursive: true,
+  force: false,
+});
+for (const name of ["Login", "VerifyCode", "Register", "Profile"]) {
+  appendFileSync(
+    join(cwd, "src/lib/features/auth/index.ts"),
+    `export { default as ${name} } from "./components/${name}.svelte";\n`,
+  );
+}
+run(root, "exec", "vp", "fmt");
+run(root, "exec", "vp", "check");
+run(cwd, "run", "check");
 run(cwd, "run", "build");
 run(authRepo, "run", "test:app", cwd);
 if (update) copyFileSync(generated, lock);

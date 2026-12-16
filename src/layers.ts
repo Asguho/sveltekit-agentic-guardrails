@@ -60,14 +60,15 @@ export const LAYERS: Readonly<Record<LayerName, Layer>> = {
   },
   shared: {
     path: "src/lib/shared",
-    holds: "business-agnostic UI components and utilities",
+    holds: "browser-safe, business-agnostic UI components and utilities",
     mayImport: [],
     instead:
       "Shared code knows nothing about the app. Move this module into the entity or feature it belongs to, or take what it needs as a parameter.",
   },
   server: {
     path: "src/lib/server",
-    holds: "infrastructure: the remote function helpers in rpc.ts, the database client and auth",
+    holds:
+      "rpc.ts and reusable server infrastructure grouped by capability, such as db, jwt and rate-limit",
     mayImport: ["entities", "shared"],
     instead:
       "Infrastructure must not depend on features or routes. Move feature logic into src/lib/features/<feature>/server and have it call src/lib/server.",

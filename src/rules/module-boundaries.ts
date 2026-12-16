@@ -1,3 +1,4 @@
+import { isBuiltin } from "node:module";
 import { defineRule } from "vite-plus/lint/plugins";
 import type { Context, ESTree } from "vite-plus/lint/plugins";
 
@@ -34,6 +35,7 @@ type Violation =
     }
   | {
       readonly messageId:
+        | "serverCapability"
         | "databaseOutsideQueries"
         | "serverOutsideFeatureServer"
         | "rpcOutsideRemote";
@@ -92,9 +94,15 @@ const serverViolation = (
     const isSelf = from.layer === "server" && isRpcModule(from.rest);
     return isFeatureRemote || isSelf ? undefined : { messageId: "rpcOutsideRemote" };
   }
-  return from.layer === "features" && !isFeatureRemote && !isFeatureServerPath(from.rest)
-    ? { messageId: "serverOutsideFeatureServer" }
-    : undefined;
+  if (from.layer === "features" && !isFeatureRemote && !isFeatureServerPath(from.rest)) {
+    return { messageId: "serverOutsideFeatureServer" };
+  }
+  const [capability = "", ...parts] = serverModule.split("/");
+  if (!capability || capability.includes(".")) return { messageId: "serverCapability" };
+  if (from.layer === "server" && from.rest.startsWith(`${capability}/`)) return undefined;
+  return isPublicEntry(parts.join("/"))
+    ? undefined
+    : { messageId: "deepImport", data: { layer: "server", slice: capability } };
 };
 
 const violationFor = (
@@ -126,6 +134,16 @@ const checkSource = (
   source: ESTree.Expression,
 ): void => {
   if (source.type !== "Literal" || typeof source.value !== "string") return;
+  if (
+    (from.layer === "shared" || from.layer === "entities") &&
+    (isBuiltin(source.value) ||
+      /^(?:\$app\/(?:server|env\/private)|\$env\/(?:dynamic|static)\/private|drizzle-orm)(?:\/|$)/u.test(
+        source.value,
+      ))
+  ) {
+    context.report({ node: source, messageId: "browserSafe" });
+    return;
+  }
   const target = resolveImport(source.value, context.filename, appRoot);
   if (target === undefined) return;
   const to = locate(appRoot, target);
@@ -137,11 +155,14 @@ export const moduleBoundaries = defineRule({
   meta: {
     type: "problem",
     messages: {
+      serverCapability: messages.serverCapability,
+      browserSafe: messages.browserSafe,
       requestEvent: messages.requestEvent,
       databaseOutsideQueries: messages.databaseOutsideQueries,
       layerImport: messages.layerImport,
       crossFeature: messages.crossFeature,
       crossEntity: messages.crossEntity,
+      indexExports: messages.indexExports,
       deepImport: messages.deepImport,
       featureServerApi: messages.featureServerApi,
       featureServerOutsideRemote: messages.featureServerOutsideRemote,
@@ -178,6 +199,22 @@ export const moduleBoundaries = defineRule({
     const check = (source: ESTree.Expression): void => checkSource(context, appRoot, from, source);
     return {
       Program: (node) => {
+        if (
+          (from.layer === "features" || from.layer === "entities") &&
+          /(?:^|\/)index\.[jt]s$/u.test(from.rest)
+        ) {
+          for (const statement of node.body) {
+            if (
+              statement.type === "ExportAllDeclaration" ||
+              (statement.type === "ExportNamedDeclaration" && statement.source !== null)
+            )
+              continue;
+            context.report({ node: statement, messageId: "indexExports" });
+          }
+        }
+        if (from.layer === "server" && !rpc && !from.rest.includes("/")) {
+          context.report({ node, messageId: "serverCapability" });
+        }
         if (isRemoteFile(context.filename) && from.layer !== "features") {
           context.report({ node, messageId: "remoteOutsideFeature" });
         }

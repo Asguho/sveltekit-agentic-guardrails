@@ -20,7 +20,7 @@ export const lintApp = (app: string): Diagnostic[] => {
     configFile,
     JSON.stringify({
       plugins: ["eslint", "typescript", "unicorn", "oxc", "import"],
-      overrides: guardrails({ app, maxFileLines: 1000 }),
+      overrides: guardrails({ app }),
     }),
   );
   try {

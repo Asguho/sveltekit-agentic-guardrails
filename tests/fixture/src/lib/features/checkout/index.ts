@@ -1,1 +1,1 @@
-export const checkout = "checkout";
+export { checkout } from "./checkout.ts";

@@ -37,8 +37,13 @@ test("creates the rpc façade on a fresh install", async () => {
   await install(cwd);
   const rpc = read(cwd, "src/lib/server/rpc.ts");
   expect(rpc).toContain("run(data, getRequestEvent())");
-  expect(rpc).toContain("run(data, issue, getRequestEvent())");
+  expect(rpc).toContain("run(data, { ...getRequestEvent(), issue })");
   expect(read(cwd, "package.json")).toContain("@standard-schema/spec");
+  const guide = read(cwd, "AGENTS.md");
+  expect(guide).toContain("Start in the feature");
+  expect(guide).toContain("Let unexpected database failures propagate");
+  expect(guide).toContain("#lib/server/<capability>/index.ts");
+  expect(guide).toContain("#lib/server/db/index.ts");
 });
 
 test("keeps an application-owned rpc façade on reinstall", async () => {

@@ -234,7 +234,10 @@ export default defineAddon({
       "Run vp install to install the new dependencies.",
       "Run vp run check in the app and vp check at the workspace root.",
     ];
-    if (!existsSync(path.join(cwd, directory.lib, "server/auth/session.ts"))) {
+    if (
+      !existsSync(path.join(cwd, directory.lib, "features/auth/server/cookies.ts")) &&
+      !existsSync(path.join(cwd, directory.lib, "server/auth/session.ts"))
+    ) {
       steps.unshift(
         "With Tailwind and Drizzle installed, add passwordless sign-in with npx sv add @asguho/passwordless-auth",
       );

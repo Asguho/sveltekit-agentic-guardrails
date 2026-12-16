@@ -8,6 +8,19 @@ export type GuardrailsOptions = {
   readonly maxFileLines?: number;
 };
 
+export const magicNumbers: NonNullable<OxlintOverride["rules"]> = {
+  "eslint/no-magic-numbers": [
+    "error",
+    {
+      ignore: [-1, 0, 1],
+      ignoreArrayIndexes: true,
+      ignoreTypeIndexes: true,
+      detectObjects: true,
+      enforceConst: true,
+    },
+  ],
+};
+
 const PLUGIN_SPECIFIER = "@asguho/sveltekit-agentic-guardrails/oxlint-plugin";
 
 const RUNES = [
@@ -69,6 +82,7 @@ export default function guardrails({
       jsPlugins: [{ name: "guardrails", specifier: PLUGIN_SPECIFIER }],
       rules: {
         ...strictRules,
+        ...magicNumbers,
         "eslint/no-restricted-imports": ["error", RAW_REMOTE_FUNCTIONS],
         "eslint/no-restricted-globals": [
           "error",
@@ -108,7 +122,7 @@ export default function guardrails({
       },
     },
     {
-      files: [`${src}/hooks.server.{ts,js}`, `${src}/lib/features/*/server/index.{ts,js}`],
+      files: [`${src}/hooks.server.{ts,js}`],
       plugins: ["typescript"],
       rules: {
         "typescript/prefer-readonly-parameter-types": [

@@ -12,9 +12,9 @@ pnpm --dir ../passwordless-auth install --frozen-lockfile
 pnpm run demo
 ```
 
-Each run builds both local add-ons and creates a fresh Git repository in `.demo/web-*/`. It applies Tailwind, Drizzle with SQLite, guardrails and passwordless auth in order. The auth installer adds `better-result`, JWTs and email codes. The script creates an isolated signing key and SQLite database, then checks the workspace, runs the generated tests, builds the app and exercises sign-in against a disposable database.
+Each run builds both local add-ons and creates a fresh Git repository in `.demo/web-*/`. It applies Tailwind, Drizzle with SQLite, guardrails and passwordless auth in order. The auth installer adds `better-result`, JWTs and email codes. The generator checks the headless install first, then copies the reference UI from the auth repository’s `demo/src/`. The script creates an isolated signing key and SQLite database, then checks the workspace, runs the generated tests, builds the app and exercises sign-in against a disposable database.
 
-Run `pnpm dev` in the printed `apps/web` directory and open `/login`. Read the code in the terminal. The generated app’s `AGENTS.md` includes both sets of instructions.
+Run `pnpm dev` in the printed `apps/web` directory and open `/login`. Read the code in the terminal. First-time users enter a name at `/register` before an account is created. The generated app’s `AGENTS.md` includes both sets of instructions.
 
 Edit the add-on sources or templates and rerun `pnpm run demo`. Previous directories and their local edits are preserved. Each workspace links to this checkout’s guardrails package, so its lint rules follow the latest build. The generated dependency graph is pinned in `scripts/demo/pnpm-lock.yaml`. When changing dependencies, run `pnpm run demo --update-lock` and review the lockfile after the checks pass.
 
@@ -84,7 +84,7 @@ vp run db:push
 vp dev
 ```
 
-Open `/login` and enter an email address. With both delivery settings blank in development, the terminal prints a six-digit code. Enter it at `/otp`, then sign out from `/profile`. Visiting `/profile` again should take you to `/login`. Configure [email delivery](https://github.com/Asguho/passwordless-auth#email-delivery) before deploying.
+The auth add-on installs RPCs only. Build your pages using `#lib/features/auth/index.ts` and configure redirect destinations in `src/lib/server/auth-routes/index.ts`. Run `pnpm run demo` in the guardrails checkout to try the reference pages. Implement [email delivery](https://github.com/Asguho/passwordless-auth#email-delivery) before deploying.
 
 Run the workspace checks from the root after scaffolding and after agent changes.
 
@@ -98,7 +98,7 @@ The Vite+ template's `ready` script runs `vp check`, package checks, tests and b
 
 ## Request context
 
-The generated RPC helpers pass request context as the last handler argument. Destructure `cookies`, `request`, `locals`, `getClientAddress` or `fetch`. Queries can read cookies. Forms and commands can also write them. Hooks receive `event` directly. Pass the fields you need to helpers. Guardrails reserves `getRequestEvent()` for `src/lib/server/rpc.ts`.
+Without the auth add-on, use `query(handler)` without input and `query({ input: schema }, handler)` with validation. The same signatures apply to `form` and `command`. The generated RPC helpers pass request context as the last handler argument. Destructure `cookies`, `request`, `locals`, `getClientAddress` or `fetch`. Queries can read cookies. Forms and commands can also write them. Hooks receive `event` directly. Pass the fields you need to helpers. Guardrails reserves `getRequestEvent()` for `src/lib/server/rpc.ts`.
 
 ```ts
 import { query } from "#lib/server/rpc.ts";
@@ -113,10 +113,10 @@ In `src/lib/features/account/account.remote.ts`, import the protected helpers fr
 ```ts
 import { query } from "#lib/server/rpc.ts";
 
-export const myEmail = query(({ user }) => user.email);
+export const myEmail = query({ access: "authenticated" }, ({ user }) => user.email);
 ```
 
-Re-export the query from the feature's `index.ts`. Check ownership on every resource read or write. With a validation schema the handlers receive `(data, { user })` for queries and commands and `(data, issue, { user })` for forms. Use `{ authorized: false }` before the handler for operations that anonymous visitors may perform. Only prerender public data.
+Re-export the query from the feature's `index.ts`. Check ownership on every resource read or write. With input, use `(data, { user })` and destructure `issue` alongside `user` for form field errors. The passwordless add-on requires explicit access on every query, form and command. Use `access: "authenticated"` to require sign-in. Use `access: "public"` for anonymous entry points or `access: (user) => canAccess(user.id)` for additional checks. Only prerender public data.
 
 Review existing remote functions before adding auth. The installer stops if you already customized the RPC policy. Running guardrails again preserves the installed policy. The generated `AGENTS.md` records this convention for future changes.
 
@@ -132,17 +132,23 @@ Every code file in `src` belongs to exactly one layer, and a layer imports only 
 | `src/lib/features/<feature>` | One user-facing capability: components, remote functions and server code | entities, shared, server           |
 | `src/lib/entities/<entity>`  | One domain concept: types, schemas and pure functions                    | shared                             |
 | `src/lib/shared`             | Business-agnostic UI and utilities                                       | nothing                            |
-| `src/lib/server`             | Infrastructure: `rpc.ts`, the database client, auth                      | entities, shared                   |
+| `src/lib/server`             | `rpc.ts` and reusable infrastructure grouped by capability               | entities, shared                   |
+
+Feature and entity index files only re-export symbols from other modules, including the feature’s `server/index.ts`. Infrastructure entry points such as `src/lib/server/db/index.ts` may initialize clients.
 
 Features and entities are slices: a slice never imports a sibling, and everything else reaches it through its `index.ts`. A feature's `server/` folder is reached from its own `*.remote.ts` files, and from `+server.ts` endpoints and `hooks.server.ts` through `server/index.ts`.
 
-Keep feature database imports in `src/lib/features/<feature>/queries/`. Only the same feature’s remote functions and server code can call these modules.
+Start with the feature that owns the behavior. Keep sign-in workflows, cookie settings and OTP delivery in `features/auth/server/`. Move a business concept into a pure entity once multiple features use it. Reserve `shared/` for browser-safe UI and utilities usable in unrelated apps. Lint rejects imports of Node built-ins, private environment modules, `$app/server` and Drizzle in shared modules and entities.
+
+Group reusable server infrastructure under `src/lib/server/<capability>/`. Only `rpc.ts` lives at the server root. Each capability exposes its public API through `index.ts`. For example, an auth feature imports `jwtCookies` from `#lib/server/jwt/index.ts` and supplies its own cookie policy.
+
+Keep feature database imports in `src/lib/features/<feature>/queries/`. Re-export required tables and result helpers from `src/lib/server/db/index.ts` so consumers can import them alongside `db`. Only the same feature’s remote functions and server code can call these queries.
 
 Start a slice with the scaffolder, which writes files that already pass every rule:
 
 ```sh
 vp exec agentic-guardrails new feature shopping-cart   # index.ts, a component, a remote query and server/index.ts
-vp exec agentic-guardrails new entity order            # index.ts with the entity type
+vp exec agentic-guardrails new entity order            # model.ts and an index.ts re-export
 ```
 
 ## What the add-on changes
@@ -164,6 +170,7 @@ The preset permits the Tailwind layout's `./layout.css` import and the Drizzle c
 | Rule                                                              | Enforces                                                                                                                                                                                                                                                                      |
 | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `guardrails/no-server-load`                                       | No `+page.server.ts` or `+layout.server.ts`                                                                                                                                                                                                                                   |
+| `eslint/no-magic-numbers`                                         | Name numeric constants, including object property values. Allows `-1`, `0`, `1`, array indexes and type indexes.                                                                                                                                                              |
 | `eslint/no-restricted-imports`                                    | Remote function helpers come from `#lib/server/rpc.ts`, not `$app/server`                                                                                                                                                                                                     |
 | `guardrails/remote-exports`                                       | Keep `*.remote.ts` and `*.remote.js` for imports, types and direct exports of `query`, `form`, `command` or `prerender` from `#lib/server/rpc.ts`. Move standalone helpers to the feature's `server/` folder and database access to `queries/`.                               |
 | `guardrails/module-boundaries`                                    | Code files live in a layer from the table above, layers import only what the table allows, slices never import siblings and are reached through `index.ts`, server code is reached only as described above, and remote functions live in features                             |

@@ -18,12 +18,18 @@ export const messages = {
     "Feature '{{from}}' must not import from feature '{{to}}'. Features are composed in routes: pass data and components through props or snippets from a +page.svelte or +layout.svelte. If both features need the same domain types or logic, move them to src/lib/entities/<entity>.",
   crossEntity:
     "Entity '{{from}}' must not import from entity '{{to}}'. Refer to the other entity by id, or move the logic that needs both into the feature that uses it.",
+  indexExports:
+    "Keep feature and entity index files for re-exports only. Move the declaration to a sibling module and use export { name } from './module.ts' or export type { Name } from './module.ts'.",
   deepImport:
     "Import '{{slice}}' through its public API '#lib/{{layer}}/{{slice}}/index.ts', not its internals. Export what you need from that file.",
   featureServerApi:
     "Feature '{{feature}}''s server code is reached through '#lib/features/{{feature}}/server/index.ts', and only from +server.ts endpoints and hooks.server.ts. Pages and components call the feature's remote functions instead.",
   featureServerOutsideRemote:
     "src/lib/features/{{feature}}/server and queries/ are private to the feature's remote functions and server code. Call a remote function instead.",
+  serverCapability:
+    "Put reusable server code in src/lib/server/<capability>/ and expose it through index.ts. Keep feature-specific code in the feature's server/ folder. Only rpc.ts lives at the server root.",
+  browserSafe:
+    "Keep shared and entity modules browser-safe. Move server dependencies into a feature's server/ folder, database access into queries/, or reusable infrastructure into src/lib/server/<capability>/.",
   databaseOutsideQueries:
     "Move database access into src/lib/features/<feature>/queries/ and call it from the feature's remote functions or server code.",
   serverOutsideFeatureServer:
@@ -36,7 +42,7 @@ export const messages = {
   remoteOutsideFeature:
     "Remote functions belong to a feature. Move this file to src/lib/features/<feature>/<name>.remote.ts.",
   requestEvent:
-    "Use the final RPC handler argument, e.g. query(({ cookies }) => ...) or form(schema, (data, issue, { cookies }) => ...). In hooks use event. Pass required values to helpers instead of calling getRequestEvent().",
+    "Use the final RPC handler argument, e.g. ({ cookies }) => ... or (data, { cookies }) => .... In hooks use event. Pass required values to helpers instead of calling getRequestEvent().",
   rawRemoteFunction:
     "Import remote function helpers from '#lib/server/rpc.ts', not '$app/server'. The wrappers are where authentication and other cross-cutting policies live.",
   noResizeObserver:

@@ -50,6 +50,15 @@ test("a scaffolded feature exports its component and loads data through a remote
   );
 });
 
+test("scaffolds an explicit access policy with passwordless auth", () => {
+  mkdirSync(path.join(src, "lib/features/auth"), { recursive: true });
+  writeFileSync(path.join(src, "lib/features/auth/auth.remote.ts"), "");
+  expect(run("new", "feature", "orders", "--src", src).status).toBe(0);
+  expect(readFileSync(path.join(src, "lib/features/orders/orders.remote.ts"), "utf8")).toContain(
+    'query({ access: "authenticated" }, () => loadOrders())',
+  );
+});
+
 test("refuses to overwrite an existing slice", () => {
   run("new", "entity", "order", "--src", src);
   const { status, output } = run("new", "entity", "order", "--src", src);

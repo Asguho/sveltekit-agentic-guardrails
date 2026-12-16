@@ -1,6 +1,7 @@
 import { format, messages } from "./messages.ts";
 
 export const KEBAB = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+const SVELTE_EXTENSION = ".svelte";
 const PASCAL_COMPONENT = /^[A-Z][a-zA-Z0-9]*\.svelte$/u;
 const ROUTE_PARAM = String.raw`\[\[[a-zA-Z_]\w*(?:=[a-z]\w*)?\]\]|\[(?:\.\.\.)?[a-zA-Z_]\w*(?:=[a-z]\w*)?\]`;
 const ROUTE_ESCAPE = String.raw`\[x\+[0-9a-fA-F]{2}\]|\[u\+[0-9a-fA-F]{4,6}(?:-[0-9a-fA-F]{4,6})*\]`;
@@ -58,12 +59,12 @@ const fileViolation = (name: string, area: string | undefined): string | undefin
       ? undefined
       : format(messages.filenameRouteFile, { name });
   }
-  if (name.endsWith(".svelte")) {
+  if (name.endsWith(SVELTE_EXTENSION)) {
     return PASCAL_COMPONENT.test(name)
       ? undefined
       : format(messages.filenameComponent, {
           name,
-          suggestion: `${toPascal(name.slice(0, -7))}.svelte`,
+          suggestion: `${toPascal(name.slice(0, -SVELTE_EXTENSION.length))}.svelte`,
         });
   }
   if (area === "params") {

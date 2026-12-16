@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { expect, test } from "vite-plus/test";
 
+import { DEFAULT_MAX_FILE_LINES } from "../src/messages.ts";
 import { checkSvelteSource } from "../src/svelte-file.ts";
 
 const packageRoot = path.join(import.meta.dirname, "..");
@@ -18,15 +19,21 @@ test("finds markup and style comments but ignores script blocks", () => {
     "  /* css */",
     "</style>",
   ].join("\n");
-  expect(checkSvelteSource(source, 1000).map((finding) => finding.line)).toEqual([4, 7]);
+  const markupLine = 4;
+  const styleLine = 7;
+  expect(checkSvelteSource(source, DEFAULT_MAX_FILE_LINES).map((finding) => finding.line)).toEqual([
+    markupLine,
+    styleLine,
+  ]);
 });
 
 test("counts every physical line of a component, markup included", () => {
-  const source = `${Array.from({ length: 1001 }, () => "<p>x</p>").join("\n")}\n`;
-  expect(checkSvelteSource(source, 1000)).toEqual([
+  const length = DEFAULT_MAX_FILE_LINES + 1;
+  const source = `${Array.from({ length }, () => "<p>x</p>").join("\n")}\n`;
+  expect(checkSvelteSource(source, DEFAULT_MAX_FILE_LINES)).toEqual([
     { line: 1, message: expect.stringContaining("1001 lines (max 1000)") },
   ]);
-  expect(checkSvelteSource(source, 1001)).toEqual([]);
+  expect(checkSvelteSource(source, length)).toEqual([]);
 });
 
 test("the CLI reports script-less components that oxlint never sees", () => {

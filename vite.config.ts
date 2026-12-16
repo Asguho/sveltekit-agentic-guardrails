@@ -1,4 +1,5 @@
 import { defineConfig } from "vite-plus";
+import { magicNumbers } from "./src/lint.ts";
 
 export default defineConfig({
   pack: {
@@ -11,6 +12,7 @@ export default defineConfig({
     include: ["tests/**/*.test.ts"],
   },
   lint: {
+    rules: magicNumbers,
     ignorePatterns: ["dist/**", "tests/fixture/**"],
     options: { typeAware: true, typeCheck: true },
   },

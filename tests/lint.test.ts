@@ -5,6 +5,7 @@ import { afterAll, beforeAll, expect, test } from "vite-plus/test";
 
 import guardrails from "../dist/lint.mjs";
 import { bundledRules, selectRules } from "../scripts/rule-selection.ts";
+import { DEFAULT_MAX_FILE_LINES } from "../src/messages.ts";
 import { ruleCatalog } from "../src/rule-catalog.ts";
 import { lintApp, packageRoot } from "./oxlint.ts";
 import type { Diagnostic } from "./oxlint.ts";
@@ -13,6 +14,7 @@ const longFile = path.join(packageRoot, "tests/fixture/src/lib/shared/long.ts");
 const fixture = "tests/fixture/src/";
 
 const GUARDED_CODES = new Set([
+  "eslint(no-magic-numbers)",
   "eslint(no-restricted-imports)",
   "import(no-cycle)",
   "eslint(no-restricted-globals)",
@@ -36,7 +38,10 @@ let reported: string[] = [];
 beforeAll(() => {
   writeFileSync(
     longFile,
-    Array.from({ length: 1001 }, (_, index) => `export const v${index} = ${index};`).join("\n"),
+    Array.from(
+      { length: DEFAULT_MAX_FILE_LINES + 1 },
+      (_, index) => `export const v${index} = ${index};`,
+    ).join("\n"),
   );
   diagnostics = lintApp("tests/fixture");
   reported = diagnostics
@@ -76,14 +81,24 @@ test("reports every guardrail violation in the fixture and nothing else", () => 
       "lib/shared/disguised.ts:1 guardrails(no-comments)",
       "lib/shared/format.ts:1 guardrails(module-boundaries)",
       "lib/shared/env.ts:1 guardrails(module-boundaries)",
+      "lib/shared/magic.ts:1 eslint(no-magic-numbers)",
+      "lib/shared/magic.ts:2 eslint(no-magic-numbers)",
       "lib/entities/order/discount.ts:1 guardrails(module-boundaries)",
-      "lib/entities/customer/index.ts:1 guardrails(module-boundaries)",
+      "lib/entities/order/private.ts:1 guardrails(module-boundaries)",
+      "lib/entities/customer/customer.ts:1 guardrails(module-boundaries)",
       "lib/entities/loose.ts:1 guardrails(module-boundaries)",
       "lib/features/cart/server/leak.ts:1 guardrails(module-boundaries)",
       "lib/features/cart/leak.remote.ts:1 guardrails(module-boundaries)",
       "lib/features/cart/pricing.ts:2 guardrails(module-boundaries)",
       "lib/features/cart/pricing.ts:3 guardrails(module-boundaries)",
-      "lib/server/auth.ts:1 guardrails(module-boundaries)",
+      "lib/server/auth/index.ts:1 guardrails(module-boundaries)",
+      "lib/server/misc.ts:1 guardrails(module-boundaries)",
+      "lib/server/auth/leak.ts:1 guardrails(module-boundaries)",
+      "lib/features/cart/queries/leak.ts:1 guardrails(module-boundaries)",
+      "lib/features/cart/server/secret.ts:1 guardrails(module-boundaries)",
+      "lib/shared/private.ts:1 guardrails(module-boundaries)",
+      "lib/shared/private.ts:2 guardrails(module-boundaries)",
+      "lib/shared/private.ts:3 guardrails(module-boundaries)",
       "lib/utils/helpers.ts:1 guardrails(module-boundaries)",
       "utils.ts:1 guardrails(module-boundaries)",
       "routes/api/raw/+server.ts:1 guardrails(module-boundaries)",
@@ -94,6 +109,9 @@ test("reports every guardrail violation in the fixture and nothing else", () => 
       "routes/data.remote.ts:1 guardrails(module-boundaries)",
       "routes/data.remote.ts:1 guardrails(module-boundaries)",
       "lib/features/userProfile/index.ts:1 guardrails(filename-conventions)",
+      "lib/features/userProfile/index.ts:1 guardrails(module-boundaries)",
+      "lib/features/checkout/server/index.js:1 guardrails(module-boundaries)",
+      "lib/entities/customer/index.ts:1 guardrails(module-boundaries)",
       "lib/shared/formatDate.ts:1 guardrails(filename-conventions)",
       "lib/features/cart/components/Size.svelte:4 eslint(no-restricted-globals)",
       "lib/features/cart/components/Size.svelte:5 eslint(no-restricted-properties)",
@@ -103,6 +121,11 @@ test("reports every guardrail violation in the fixture and nothing else", () => 
 });
 
 test.each([
+  ["lib/features/checkout/server/index.js:1", "re-exports only"],
+  ["lib/entities/customer/index.ts:1", "re-exports only"],
+  ["lib/server/misc.ts:1", "Put reusable server code in src/lib/server/<capability>/"],
+  ["lib/features/cart/queries/leak.ts:1", "through its public API '#lib/server/db/index.ts'"],
+  ["lib/shared/private.ts:2", "Keep shared and entity modules browser-safe"],
   ["lib/features/cart/helpers.remote.ts:3", "Move helpers to this feature's server/ folder"],
   ["lib/features/cart/event.remote.ts:1", "Use the final RPC handler argument"],
   ["lib/features/cart/event.remote.ts:2", "Use the final RPC handler argument"],
@@ -114,9 +137,12 @@ test.each([
     "lib/entities/order/discount.ts:1",
     "'src/lib/entities/<entity>' must not import from 'src/lib/features/<feature>': it may import only src/lib/shared.",
   ],
-  ["lib/server/auth.ts:1", "'src/lib/server' must not import from 'src/lib/features/<feature>'"],
+  [
+    "lib/server/auth/index.ts:1",
+    "'src/lib/server' must not import from 'src/lib/features/<feature>'",
+  ],
   ["routes/api/raw/+server.ts:1", "'src/routes' must not import from 'src/lib/server'"],
-  ["lib/entities/customer/index.ts:1", "Entity 'customer' must not import from entity 'order'."],
+  ["lib/entities/customer/customer.ts:1", "Entity 'customer' must not import from entity 'order'."],
   [
     "lib/features/cart/pricing.ts:2",
     "Import 'order' through its public API '#lib/entities/order/index.ts'",
@@ -153,7 +179,7 @@ test("leaves conforming files clean", () => {
     "lib/entities/order/index.ts",
     "lib/entities/order/total.ts",
     "lib/features/cart/server/index.ts",
-    "lib/server/db.ts",
+    "lib/server/db/client.ts",
     "hooks.server.ts",
     "routes/api/cart/+server.ts",
     "params/integer.ts",

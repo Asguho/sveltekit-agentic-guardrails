@@ -58,7 +58,7 @@ const runCheck = (roots: readonly string[]): void => {
 
   if (findings.length > 0) {
     writeFileSync(
-      2,
+      process.stderr.fd,
       `${findings.join("\n")}\n\n${findings.length} guardrail violation(s) in .svelte files.\n`,
     );
     process.exitCode = 1;

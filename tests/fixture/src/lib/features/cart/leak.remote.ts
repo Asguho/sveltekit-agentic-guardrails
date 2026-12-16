@@ -1,1 +1,1 @@
-export const leak = () => import("../../server/db.ts");
+export const leak = () => import("../../server/db/index.ts");

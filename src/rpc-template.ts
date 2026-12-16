@@ -27,6 +27,7 @@ type QueryContext = Omit<Context, "cookies"> & {
   readonly cookies: Readonly<Pick<Cookies, "get" | "getAll">>;
 };
 
+type Input<S> = { readonly input: S };
 type Handler<C, T> = (context: C) => Result<T>;
 type Validated<S extends StandardSchemaV1, C, T> = (
   data: StandardSchemaV1.InferOutput<S>,
@@ -35,38 +36,37 @@ type Validated<S extends StandardSchemaV1, C, T> = (
 
 export function query<T>(run: Handler<QueryContext, T>): RemoteQueryFunction<void, T>;
 export function query<S extends StandardSchemaV1, T>(
-  schema: S,
+  options: Input<S>,
   run: Validated<S, QueryContext, T>,
 ): RemoteQueryFunction<StandardSchemaV1.InferInput<S>, T, StandardSchemaV1.InferOutput<S>>;
 export function query<S extends StandardSchemaV1, T>(
-  ...args: readonly [Handler<QueryContext, T>] | readonly [S, Validated<S, QueryContext, T>]
+  ...args: readonly [Handler<QueryContext, T>] | readonly [Input<S>, Validated<S, QueryContext, T>]
 ) {
   if (args.length === 1) {
     return kitQuery(() => args[0](getRequestEvent()));
   }
-  const [schema, run] = args;
-  return kitQuery(schema, (data) => run(data, getRequestEvent()));
+  const [{ input }, run] = args;
+  return kitQuery(input, (data) => run(data, getRequestEvent()));
 }
 
 export function command<T>(run: Handler<Context, T>): RemoteCommand<void, T>;
 export function command<S extends StandardSchemaV1, T>(
-  schema: S,
+  options: Input<S>,
   run: Validated<S, Context, T>,
 ): RemoteCommand<StandardSchemaV1.InferInput<S>, T>;
 export function command<S extends StandardSchemaV1, T>(
-  ...args: readonly [Handler<Context, T>] | readonly [S, Validated<S, Context, T>]
+  ...args: readonly [Handler<Context, T>] | readonly [Input<S>, Validated<S, Context, T>]
 ) {
   if (args.length === 1) {
     return kitCommand(() => args[0](getRequestEvent()));
   }
-  const [schema, run] = args;
-  return kitCommand(schema, (data) => run(data, getRequestEvent()));
+  const [{ input }, run] = args;
+  return kitCommand(input, (data) => run(data, getRequestEvent()));
 }
 type FormSchema = StandardSchemaV1<RemoteFormInput, object>;
 type FormHandler<S extends FormSchema, T> = (
   data: StandardSchemaV1.InferOutput<S>,
-  issue: RemoteFormInvalidField<StandardSchemaV1.InferInput<S>>,
-  context: Context,
+  context: Context & { readonly issue: RemoteFormInvalidField<StandardSchemaV1.InferInput<S>> },
 ) => Result<T>;
 
 const validatedForm: <S extends FormSchema, T>(
@@ -79,16 +79,16 @@ const validatedForm: <S extends FormSchema, T>(
 
 export function form<T>(run: Handler<Context, T>): RemoteForm<void, T>;
 export function form<S extends FormSchema, T>(
-  schema: S,
+  options: Input<S>,
   run: FormHandler<S, T>,
 ): RemoteForm<StandardSchemaV1.InferInput<S>, T>;
 export function form<S extends FormSchema, T>(
-  ...args: readonly [Handler<Context, T>] | readonly [S, FormHandler<S, T>]
+  ...args: readonly [Handler<Context, T>] | readonly [Input<S>, FormHandler<S, T>]
 ) {
   if (args.length === 1) {
     return kitForm(() => args[0](getRequestEvent()));
   }
-  const [schema, run] = args;
-  return validatedForm(schema, (data, issue) => run(data, issue, getRequestEvent()));
+  const [{ input }, run] = args;
+  return validatedForm(input, (data, issue) => run(data, { ...getRequestEvent(), issue }));
 }
 `;
