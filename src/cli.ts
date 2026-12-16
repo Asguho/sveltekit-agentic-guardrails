@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { globSync, readFileSync } from "node:fs";
+import { globSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
@@ -55,9 +55,12 @@ const runCheck = (roots: readonly string[]): void => {
       .toSorted()
       .flatMap((file) => findingsIn(root, file, maxLines)),
   );
-  for (const finding of findings) console.error(finding);
+
   if (findings.length > 0) {
-    console.error(`\n${findings.length} guardrail violation(s) in .svelte files.`);
+    writeFileSync(
+      2,
+      `${findings.join("\n")}\n\n${findings.length} guardrail violation(s) in .svelte files.\n`,
+    );
     process.exitCode = 1;
   }
 };

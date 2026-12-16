@@ -156,3 +156,15 @@ test("every configured native rule exists in the bundled oxlint", () => {
   );
   expect(configured.filter((rule) => !known.has(rule))).toEqual([]);
 });
+
+test("limits the official add-on import exceptions to the generated stylesheet and schema", () => {
+  expect(
+    reported.filter(
+      (entry) =>
+        entry.includes("import(no-namespace)") || entry.includes("import(no-unassigned-import)"),
+    ),
+  ).toEqual([
+    "lib/server/db/index.ts:2 import(no-namespace)",
+    "routes/+layout.svelte:3 import(no-unassigned-import)",
+  ]);
+});

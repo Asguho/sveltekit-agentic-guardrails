@@ -32,6 +32,7 @@ test("counts every physical line of a component, markup included", () => {
 test("the CLI reports script-less components that oxlint never sees", () => {
   const result = spawnSync(process.execPath, ["dist/cli.mjs", "tests/fixture/src"], {
     cwd: packageRoot,
+    stdio: ["ignore", "pipe", "pipe"],
     encoding: "utf8",
   });
   expect(result.status).toBe(1);
